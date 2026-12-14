@@ -411,7 +411,7 @@ export function Hud({ route, onNav, onClassic, touch }: { route: Route; onNav: (
               <button role="menuitem" onClick={() => { setAutoOpen(false); onNav({ page: "services" }); }}><strong>Services tour</strong><span>10 stops · for founders</span></button>
             </div>
           )}
-          <button className={`btn btn--small autopilot__btn${tour ? " is-on" : ""}`} aria-expanded={autoOpen} onClick={() => { if (tour) { world.set({ tour: null }); flight.target = null; flight.path = []; flight.face = null; } else setAutoOpen((o) => !o); }}>
+          <button className={`btn btn--small autopilot__btn${tour ? " is-on" : ""}`} aria-expanded={autoOpen} onClick={() => { if (tour) { world.set({ tour: null }); flight.target = null; flight.path = []; flight.hop = null; flight.face = null; } else setAutoOpen((o) => !o); }}>
             <span aria-hidden>✈</span> {tour ? "Stop autopilot" : "Autopilot"}
           </button>
         </div>

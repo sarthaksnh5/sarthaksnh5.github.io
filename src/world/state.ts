@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { Vector3 } from "three";
+import { CatmullRomCurve3, Vector3 } from "three";
 import { createStore } from "../routes";
 import { CRUISE, models, poiById, spawnFor, Vec } from "./layout";
 
@@ -10,7 +10,9 @@ export const flight = {
   speed: 0,
   turn: 0,
   target: null as Vector3 | null,
-  path: [] as Vector3[], // autopilot waypoints; y is the height to fly at, the last one is the target
+  path: [] as Vector3[], // unused by tours; kept for the plain seek-to-target fallback
+  // the autopilot flies one smooth, timed curve between places (y on the curve is height above the ground)
+  hop: null as { curve: CatmullRomCurve3; t: number; dur: number } | null,
   face: null as Vector3 | null, // turn toward this once the plane has arrived
   keys: new Set<string>(),
   snapCamera: true,
@@ -21,7 +23,7 @@ export const flight = {
 
 export function launchPlane() {
   flight.target = null;
-  flight.path = [];
+  flight.path = []; flight.hop = null;
   flight.face = null;
   flight.launch = 4.5;
 }
@@ -56,7 +58,7 @@ export function teleport(at: Vec, heading: number) {
   flight.heading = heading;
   flight.speed = 0;
   flight.target = null;
-  flight.path = [];
+  flight.path = []; flight.hop = null;
   flight.face = null;
   flight.snapCamera = true;
 }
@@ -69,11 +71,12 @@ export function spawn(page: keyof typeof spawnFor) {
 const solidModels = models.filter((m) => m.radius > 0);
 
 // The height needed to fly from a to b without touching anything tall along the way.
-function clearance(a: Vector3, b: Vector3) {
+function clearance(a: Vector3, b: Vector3, skip?: Vector3 | null) {
   let need = 0;
   const ab = new Vector3().subVectors(b, a).setY(0);
   const len = ab.length() || 1;
   for (const m of solidModels) {
+    if (skip && Math.hypot(m.pos[0] - skip.x, m.pos[2] - skip.z) < 1) continue;
     const p = new Vector3(m.pos[0] - a.x, 0, m.pos[2] - a.z);
     const t = Math.max(0, Math.min(1, p.dot(ab) / (len * len)));
     const closest = new Vector3(a.x + ab.x * t, 0, a.z + ab.z * t);
@@ -82,40 +85,49 @@ function clearance(a: Vector3, b: Vector3) {
   return need;
 }
 
-/** Plan a cinematic autopilot route: rise while circling the place you are leaving,
- *  cruise above everything, then come in low toward the next place so you arrive facing it. */
-export function planRoute(from: Vector3, to: Vector3, leaving: Vector3 | null, look: Vector3 | null): Vector3[] {
-  const path: Vector3[] = [];
+/** One smooth flight from here to the next place: a short climbing turn round the building we are
+ *  leaving, a gentle arc high enough to clear everything on the way, and a soft landing facing the next one. */
+export function planRoute(from: Vector3, fromAlt: number, to: Vector3, leaving: Vector3 | null, look: Vector3 | null): Vector3[] {
+  const pts: Vector3[] = [new Vector3(from.x, fromAlt, from.z)];
   const dist = Math.hypot(to.x - from.x, to.z - from.z);
-  const high = Math.max(CRUISE + 6, Math.min(26, dist * 0.35 + CRUISE));
-  let cur = from.clone();
+  const high = Math.max(CRUISE + 4, Math.min(18, CRUISE + dist * 0.18), clearance(from, to, look) );
+  let cur = pts[0];
   if (leaving && dist > 12) {
-    // half a lap around the building we are leaving, climbing as we go
-    const r = Math.min(20, Math.max(9, Math.hypot(from.x - leaving.x, from.z - leaving.z)));
+    // a quarter to a third of a lap round the building we are leaving, climbing as we go
+    const r = Math.min(18, Math.max(9, Math.hypot(from.x - leaving.x, from.z - leaving.z)));
     const a0 = Math.atan2(from.z - leaving.z, from.x - leaving.x);
     const aT = Math.atan2(to.z - leaving.z, to.x - leaving.x);
-    let sweep = aT - a0;
-    sweep = Math.atan2(Math.sin(sweep), Math.cos(sweep));
-    // always go the long way round a little, so it reads as a circle and not a turn
-    if (Math.abs(sweep) < Math.PI * 0.6) sweep += Math.sign(sweep || 1) * Math.PI * 0.6;
-    const steps = Math.max(3, Math.round(Math.abs(sweep) / 0.4));
+    let sweep = Math.atan2(Math.sin(aT - a0), Math.cos(aT - a0));
+    const sign = Math.sign(sweep || 1);
+    sweep = sign * Math.min(Math.PI * 0.65, Math.max(Math.PI * 0.35, Math.abs(sweep)));
+    const steps = Math.max(2, Math.round(Math.abs(sweep) / 0.5));
     for (let i = 1; i <= steps; i++) {
       const a = a0 + (sweep * i) / steps;
-      const y = CRUISE + (high - CRUISE) * (i / steps);
-      cur = new Vector3(leaving.x + Math.cos(a) * r, y, leaving.z + Math.sin(a) * r);
-      path.push(cur);
+      cur = new Vector3(leaving.x + Math.cos(a) * r, fromAlt + (high - fromAlt) * (i / steps), leaving.z + Math.sin(a) * r);
+      pts.push(cur);
     }
   }
-  // approach point: a little way out, on the far side of the target from what we will look at
-  const approachDir = look ? new Vector3(to.x - look.x, 0, to.z - look.z).normalize() : new Vector3(to.x - cur.x, 0, to.z - cur.z).normalize().negate();
-  const approach = new Vector3(to.x + approachDir.x * 14, 0, to.z + approachDir.z * 14);
-  const cruiseY = Math.max(high, clearance(cur, approach));
-  if (Math.hypot(approach.x - cur.x, approach.z - cur.z) > 10) {
-    path.push(new Vector3((cur.x + approach.x) / 2, cruiseY, (cur.z + approach.z) / 2));
-    path.push(new Vector3(approach.x, Math.max(CRUISE + 3, clearance(approach, to)), approach.z));
+  // come in toward the building we will look at, but only if that point is on our way (no U-turns)
+  let end = to;
+  if (look) {
+    const dir = new Vector3(to.x - look.x, 0, to.z - look.z).normalize();
+    const approach = new Vector3(to.x + dir.x * 9, 0, to.z + dir.z * 9);
+    if (Math.hypot(approach.x - cur.x, approach.z - cur.z) + 3 < Math.hypot(to.x - cur.x, to.z - cur.z)) {
+      approach.y = Math.max(CRUISE + 2, clearance(approach, to, look));
+      end = approach;
+    }
   }
-  path.push(new Vector3(to.x, CRUISE, to.z));
-  return path;
+  const legLen = Math.hypot(end.x - cur.x, end.z - cur.z);
+  if (legLen > 14) pts.push(new Vector3((cur.x + end.x) / 2, Math.max(high, clearance(cur, end, look)), (cur.z + end.z) / 2));
+  if (end !== to) pts.push(end);
+  pts.push(new Vector3(to.x, CRUISE, to.z));
+  return pts;
+}
+
+function startHop(pts: Vector3[]) {
+  const curve = new CatmullRomCurve3(pts, false, "centripetal");
+  const len = curve.getLength();
+  flight.hop = { curve, t: 0, dur: Math.min(8, Math.max(2.8, len / 10)) };
 }
 
 export function flyTo(poiId: string) {
@@ -128,7 +140,8 @@ export function flyTo(poiId: string) {
     ? new Vector3(here.look[0], 0, here.look[2]) : null;
   const look = p.look ? new Vector3(p.look[0], 0, p.look[2]) : null;
   flight.target = new Vector3(p.at[0], 0, p.at[2]);
-  flight.path = planRoute(flight.pos, flight.target, leaving, look);
+  flight.path = [];
+  startHop(planRoute(flight.pos, flight.alt, flight.target, leaving, look));
   flight.face = look;
   world.set({ dismissed: null });
 }
@@ -136,6 +149,9 @@ export function flyTo(poiId: string) {
 /** Fly to a point picked on the ground, at the current height. */
 export function flyToPoint(pt: Vector3) {
   flight.target = new Vector3(pt.x, 0, pt.z);
-  flight.path = [new Vector3(pt.x, Math.max(flight.alt, clearance(flight.pos, pt)), pt.z)];
+  flight.path = [];
+  const y = Math.max(flight.alt, clearance(flight.pos, pt));
+  const mid = new Vector3((flight.pos.x + pt.x) / 2, y, (flight.pos.z + pt.z) / 2);
+  startHop([new Vector3(flight.pos.x, flight.alt, flight.pos.z), mid, new Vector3(pt.x, flight.alt, pt.z)]);
   flight.face = null;
 }

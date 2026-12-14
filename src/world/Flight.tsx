@@ -17,6 +17,10 @@ const fwd = new THREE.Vector3();
 const camGoal = new THREE.Vector3();
 const lookGoal = new THREE.Vector3();
 const look = new THREE.Vector3();
+const hopPt = new THREE.Vector3();
+const seat = new THREE.Vector3();
+const seatUp = new THREE.Vector3();
+const ease = (x: number) => 0.5 - Math.cos(Math.PI * x) / 2;
 
 function useKeys() {
   useEffect(() => {
@@ -34,7 +38,7 @@ function useKeys() {
       if (typing(e) || !map[e.code]) return;
       e.preventDefault();
       flight.keys.add(map[e.code]);
-      if (map[e.code] !== "climb" && map[e.code] !== "dive") { flight.target = null; flight.path = []; flight.face = null; }
+      if (map[e.code] !== "climb" && map[e.code] !== "dive") { flight.target = null; flight.path = []; flight.hop = null; flight.face = null; }
     };
     const up = (e: KeyboardEvent) => { if (map[e.code]) flight.keys.delete(map[e.code]); };
     const blur = () => flight.keys.clear();
@@ -105,7 +109,7 @@ export function Flight({ reduced }: { reduced: boolean }) {
   function crash(away: THREE.Vector3) {
     if (flight.crash > 0) return;
     flight.crash = CRASH_SECONDS;
-    flight.target = null; flight.path = [];
+    flight.target = null; flight.path = []; flight.hop = null;
     flight.face = null;
     flight.speed = 0;
     bounce.current.copy(away).setY(0).normalize().multiplyScalar(7);
@@ -152,6 +156,23 @@ export function Flight({ reduced }: { reduced: boolean }) {
       turn = (k.has("left") ? 1 : 0) - (k.has("right") ? 1 : 0);
       throttle = (k.has("up") ? 1 : 0) - (k.has("down") ? 1 : 0);
       if (!k.has("up") && !k.has("down") && turn !== 0) throttle = 0.35;
+    } else if (flight.hop) {
+      // autopilot: glide along the planned curve, eased in and out, facing the way we move
+      const hop = flight.hop;
+      hop.t = Math.min(1, hop.t + dt / hop.dur);
+      hop.curve.getPoint(ease(hop.t), hopPt);
+      const mx = hopPt.x - flight.pos.x, mz = hopPt.z - flight.pos.z;
+      const moved = Math.hypot(mx, mz);
+      flight.speed = moved / Math.max(dt, 1e-4);
+      if (moved > 0.002) {
+        let diff = Math.atan2(-mx, -mz) - flight.heading;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        flight.heading += diff * Math.min(1, dt * 7);
+        turn = THREE.MathUtils.clamp(diff * 3, -1, 1);
+      }
+      flight.pos.x = hopPt.x; flight.pos.z = hopPt.z;
+      flight.alt = hopPt.y;
+      if (hop.t >= 1) { flight.hop = null; flight.target = null; flight.speed = 0; }
     } else if (flight.target) {
       // autopilot: follow the planned waypoints; each one carries the height to fly at
       const w = flight.path[0] ?? new THREE.Vector3(flight.target.x, CRUISE, flight.target.z);
@@ -164,7 +185,7 @@ export function Flight({ reduced }: { reduced: boolean }) {
       turn = THREE.MathUtils.clamp(diff * 2.4, -1, 1);
       if (last) {
         throttle = dist < 1.2 ? 0 : THREE.MathUtils.clamp(dist / 10, 0.15, 0.85) * (Math.abs(diff) > 1.2 ? 0.3 : 1);
-        if (dist < 1.2) { flight.target = null; flight.path = []; }
+        if (dist < 1.2) { flight.target = null; flight.path = []; flight.hop = null; }
       } else {
         throttle = 0.7 * (Math.abs(diff) > 1.3 ? 0.45 : 1);
         if (dist < 4.5) flight.path.shift();
@@ -179,14 +200,15 @@ export function Flight({ reduced }: { reduced: boolean }) {
       else flight.heading += diff * Math.min(1, dt * 2.5);
       turn = THREE.MathUtils.clamp(diff, -0.6, 0.6);
     }
-    flight.heading += turn * TURN_RATE * dt * (0.4 + 0.6 * Math.min(1, flight.speed / 6 + (flight.target ? 1 : 0.4)));
+    const hopping = !!flight.hop;
+    if (!hopping) flight.heading += turn * TURN_RATE * dt * (0.4 + 0.6 * Math.min(1, flight.speed / 6 + (flight.target ? 1 : 0.4)));
     const goalSpeed = Math.max(0, throttle) * MAX_SPEED;
     const brake = throttle < 0 ? 4 : 1.6;
-    if (flight.crash <= 0) flight.speed += (goalSpeed - flight.speed) * Math.min(1, dt * brake);
+    if (flight.crash <= 0 && !hopping) flight.speed += (goalSpeed - flight.speed) * Math.min(1, dt * brake);
     flight.turn += (turn - flight.turn) * Math.min(1, dt * 4);
 
     fwd.set(-Math.sin(flight.heading), 0, -Math.cos(flight.heading));
-    flight.pos.addScaledVector(fwd, flight.speed * dt);
+    if (!hopping) flight.pos.addScaledVector(fwd, flight.speed * dt);
     checkGates();
 
     // crashes: buildings on the napkin (when low enough to hit them) and mountain slopes
@@ -199,7 +221,7 @@ export function Flight({ reduced }: { reduced: boolean }) {
       }
       if (flight.crash <= 0 && mountainHeight(flight.pos.x, flight.pos.z) > flight.alt + 0.5) crash(fwd.clone().negate());
     }
-    if (flight.crash <= 0) {
+    if (flight.crash <= 0 && !hopping) {
       // slow or on autopilot: slide around things instead of crashing
       for (const m of solids) {
         const dx = flight.pos.x - m.pos[0], dz = flight.pos.z - m.pos[2];
@@ -246,14 +268,15 @@ export function Flight({ reduced }: { reduced: boolean }) {
 
     // camera: behind and above; pulls back as you climb so higher means a wider view
     const altExtra = Math.max(0, flight.alt - CRUISE);
-    let back = 11 + flight.speed * 0.25 + altExtra * 0.9;
+    const wide = hopping ? 4 : 0; // a little wider while the autopilot flies, so you see where you are going
+    let back = 11 + wide + Math.min(flight.speed, MAX_SPEED) * 0.25 + altExtra * 0.9;
     camGoal.copy(flight.pos).addScaledVector(fwd, -back);
-    camGoal.y = flight.pos.y + 5.2 + altExtra * 0.5;
+    camGoal.y = flight.pos.y + 5.2 + wide * 0.5 + altExtra * 0.5;
     // never put the camera inside a building: move in closer first, then lift over it
     while (blockedHeight(camGoal) && back > 6) {
       back -= 1;
       camGoal.copy(flight.pos).addScaledVector(fwd, -back);
-      camGoal.y = flight.pos.y + 5.2 + altExtra * 0.5;
+      camGoal.y = flight.pos.y + 5.2 + wide * 0.5 + altExtra * 0.5;
     }
     camGoal.y = Math.max(camGoal.y, blockedHeight(camGoal));
     lookGoal.copy(flight.pos).addScaledVector(fwd, 5);
@@ -276,28 +299,35 @@ export function Flight({ reduced }: { reduced: boolean }) {
       });
       if (st.archiveYear !== archive[bestI].year) world.set({ archiveYear: archive[bestI].year });
     } else orbit.current = null;
-    const cockpit = st.camera === "cockpit" && orbit.current === null;
-    if (cockpit) {
-      // sitting on the plane: just above its centre, looking where it flies
-      const pitch = k.has("climb") ? 0.18 : k.has("dive") ? -0.25 : -0.06;
-      camGoal.copy(flight.pos).addScaledVector(fwd, 0.4);
-      camGoal.y = flight.pos.y + 0.55;
-      lookGoal.copy(flight.pos).addScaledVector(fwd, 30);
-      lookGoal.y = flight.pos.y + 0.55 + pitch * 30;
-    }
-    (body.current?.children[0] as THREE.Object3D | undefined)?.scale.setScalar(cockpit ? 0.6 : 1.6);
-    if (flight.snapCamera) {
-      camera.position.copy(camGoal); look.copy(lookGoal); flight.snapCamera = false;
+    const cockpit = st.camera === "cockpit" && orbit.current === null && !isCrashed;
+    const cam = camera as THREE.PerspectiveCamera;
+    if (cockpit && body.current) {
+      // riding the plane: sitting just above its back, the nose and wings in the bottom of the view,
+      // banking and pitching with it, a wider lens for a sense of speed
+      body.current.updateMatrixWorld();
+      seat.set(0, 0.85, 0.75).applyMatrix4(body.current.matrixWorld);
+      lookGoal.set(0, 0.6, -30).applyMatrix4(body.current.matrixWorld);
+      seatUp.set(0, 1, 0).transformDirection(body.current.matrixWorld).lerp(new THREE.Vector3(0, 1, 0), 0.4).normalize(); // lean with the plane, but not all the way
+      camera.position.copy(seat);
+      look.copy(lookGoal);
+      camera.up.lerp(seatUp, Math.min(1, dt * 8)).normalize();
+      if (cam.fov !== 72) { cam.fov = 72; cam.near = 0.05; cam.updateProjectionMatrix(); }
+      flight.snapCamera = false;
     } else {
-      const a = cockpit ? 1 - Math.exp(-dt * 14) : 1 - Math.exp(-dt * (reduced ? 6 : orbit.current !== null ? 1.2 : 2.6));
-      camera.position.lerp(camGoal, a);
-      look.lerp(lookGoal, a);
+      camera.up.set(0, 1, 0);
+      if (cam.fov !== 50) { cam.fov = 50; cam.near = 0.3; cam.updateProjectionMatrix(); }
+      if (flight.snapCamera) {
+        camera.position.copy(camGoal); look.copy(lookGoal); flight.snapCamera = false;
+      } else {
+        const a = 1 - Math.exp(-dt * (reduced ? 6 : orbit.current !== null ? 1.2 : hopping ? 2.2 : 2.6));
+        camera.position.lerp(camGoal, a);
+        look.lerp(lookGoal, a);
+      }
     }
     const camFloor = Math.max(groundHeight(camera.position.x, camera.position.z) + 1, mountainHeight(camera.position.x, camera.position.z) + 1.5);
     if (camera.position.y < camFloor) camera.position.y = camFloor;
     camera.lookAt(look);
     // keep the plane in the part of the screen the info panel does not cover
-    const cam = camera as THREE.PerspectiveCamera;
     const w = state.size.width, h = state.size.height;
     const panelOpen = !!document.querySelector(".panel");
     const ox = panelOpen && w > 640 ? Math.min(230, w * 0.16) : 0;
@@ -317,6 +347,7 @@ export function Flight({ reduced }: { reduced: boolean }) {
         if (d < p.radius && d < bestD) { best = p.id; bestD = d; }
       }
       if (flight.launch > 0) best = world.get().active;
+      if (flight.hop) best = null; // panels wait until the plane has landed
       const moving = flight.speed > 2.5;
       const s = world.get();
       if (best !== lastActive.current || s.moving !== moving) {
