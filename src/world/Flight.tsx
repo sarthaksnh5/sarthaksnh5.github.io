@@ -2,7 +2,10 @@ import { Trail, useGLTF } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { ALT_MAX, ALT_MIN, CRUISE, FLY_RADIUS, groundHeight, models, pois } from "./layout";
+import { ALT_MAX, ALT_MIN, ARCHIVE, CRUISE, FLY_RADIUS, groundHeight, models, pois } from "./layout";
+import { archive } from "../content";
+import { ARCHIVE_RING, yearAngle } from "./Archive";
+import { checkGates } from "./Race";
 import { mountainHeight } from "./Landscape";
 import { flight, world } from "./state";
 
@@ -27,10 +30,11 @@ function useKeys() {
       return t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
     };
     const down = (e: KeyboardEvent) => {
+      if (!typing(e) && e.code === "KeyC" && !e.repeat) { world.set({ camera: world.get().camera === "chase" ? "cockpit" : "chase" }); return; }
       if (typing(e) || !map[e.code]) return;
       e.preventDefault();
       flight.keys.add(map[e.code]);
-      if (map[e.code] !== "climb" && map[e.code] !== "dive") { flight.target = null; flight.face = null; }
+      if (map[e.code] !== "climb" && map[e.code] !== "dive") { flight.target = null; flight.path = []; flight.face = null; }
     };
     const up = (e: KeyboardEvent) => { if (map[e.code]) flight.keys.delete(map[e.code]); };
     const blur = () => flight.keys.clear();
@@ -50,6 +54,15 @@ function useKeys() {
 }
 
 const solids = models.filter((m) => m.radius > 0);
+
+// Is a camera at p inside (or skimming) a building? Returns the height it would need to clear it.
+function blockedHeight(p: THREE.Vector3) {
+  let need = 0;
+  for (const m of solids) {
+    if (Math.hypot(p.x - m.pos[0], p.z - m.pos[2]) < m.radius + 2.2 && p.y < (m.height ?? 9) + 1.5) need = Math.max(need, (m.height ?? 9) + 2.5);
+  }
+  return need;
+}
 
 function paperize(root: THREE.Object3D) {
   root.traverse((o) => {
@@ -87,11 +100,12 @@ export function Flight({ reduced }: { reduced: boolean }) {
   const frame = useRef(0);
   const bounce = useRef(new THREE.Vector3());
   const unfolding = useRef(false);
+  const orbit = useRef<number | null>(null);
 
   function crash(away: THREE.Vector3) {
     if (flight.crash > 0) return;
     flight.crash = CRASH_SECONDS;
-    flight.target = null;
+    flight.target = null; flight.path = [];
     flight.face = null;
     flight.speed = 0;
     bounce.current.copy(away).setY(0).normalize().multiplyScalar(7);
@@ -111,7 +125,11 @@ export function Flight({ reduced }: { reduced: boolean }) {
 
     let turn = 0;
     let throttle = 0;
-    if (flight.crash > 0) {
+    const race = world.get().race;
+    const countdown = !!race && !race.end && performance.now() < race.start;
+    if (countdown) {
+      flight.speed = 0;
+    } else if (flight.crash > 0) {
       // crumpled: tumble back from what we hit, then unfold and carry on
       flight.crash -= dt;
       flight.pos.addScaledVector(bounce.current, dt);
@@ -135,17 +153,24 @@ export function Flight({ reduced }: { reduced: boolean }) {
       throttle = (k.has("up") ? 1 : 0) - (k.has("down") ? 1 : 0);
       if (!k.has("up") && !k.has("down") && turn !== 0) throttle = 0.35;
     } else if (flight.target) {
-      const dx = flight.target.x - flight.pos.x, dz = flight.target.z - flight.pos.z;
+      // autopilot: follow the planned waypoints; each one carries the height to fly at
+      const w = flight.path[0] ?? new THREE.Vector3(flight.target.x, CRUISE, flight.target.z);
+      const last = flight.path.length <= 1;
+      const dx = w.x - flight.pos.x, dz = w.z - flight.pos.z;
       const dist = Math.hypot(dx, dz);
       const want = Math.atan2(-dx, -dz);
       let diff = want - flight.heading;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      turn = THREE.MathUtils.clamp(diff * 2.2, -1, 1);
-      throttle = dist < 1.2 ? 0 : THREE.MathUtils.clamp(dist / 9, 0.15, 1) * (Math.abs(diff) > 1.2 ? 0.3 : 1);
-      if (dist < 1.2) flight.target = null;
-      // autopilot flies at a comfortable height and never into a slope
-      const want_alt = Math.max(CRUISE, mountainHeight(flight.pos.x, flight.pos.z) + 3);
-      flight.alt += (want_alt - flight.alt) * Math.min(1, dt * 1.5);
+      turn = THREE.MathUtils.clamp(diff * 2.4, -1, 1);
+      if (last) {
+        throttle = dist < 1.2 ? 0 : THREE.MathUtils.clamp(dist / 10, 0.15, 0.85) * (Math.abs(diff) > 1.2 ? 0.3 : 1);
+        if (dist < 1.2) { flight.target = null; flight.path = []; }
+      } else {
+        throttle = 0.7 * (Math.abs(diff) > 1.3 ? 0.45 : 1);
+        if (dist < 4.5) flight.path.shift();
+      }
+      const wantAlt = Math.max(w.y, mountainHeight(flight.pos.x, flight.pos.z) + 3);
+      flight.alt += (wantAlt - flight.alt) * Math.min(1, dt * (last ? 1.6 : 1.1));
     } else if (flight.face) {
       const want = Math.atan2(-(flight.face.x - flight.pos.x), -(flight.face.z - flight.pos.z));
       let diff = want - flight.heading;
@@ -162,13 +187,15 @@ export function Flight({ reduced }: { reduced: boolean }) {
 
     fwd.set(-Math.sin(flight.heading), 0, -Math.cos(flight.heading));
     flight.pos.addScaledVector(fwd, flight.speed * dt);
+    checkGates();
 
     // crashes: buildings on the napkin (when low enough to hit them) and mountain slopes
-    const manual = !flight.target && flight.launch <= 0;
-    if (flight.crash <= 0 && manual && flight.speed > 4) {
+    // only a visitor steering by hand can crash; the autopilot and clicks never do
+    const steering = k.has("up") || k.has("down") || k.has("left") || k.has("right");
+    if (flight.crash <= 0 && steering && flight.launch <= 0 && flight.speed > 4) {
       for (const m of solids) {
         const dx = flight.pos.x - m.pos[0], dz = flight.pos.z - m.pos[2];
-        if (Math.hypot(dx, dz) < m.radius + 1.4 && flight.alt < 9) { crash(new THREE.Vector3(dx, 0, dz)); break; }
+        if (Math.hypot(dx, dz) < m.radius + 1.4 && flight.alt < (m.height ?? 9)) { crash(new THREE.Vector3(dx, 0, dz)); break; }
       }
       if (flight.crash <= 0 && mountainHeight(flight.pos.x, flight.pos.z) > flight.alt + 0.5) crash(fwd.clone().negate());
     }
@@ -177,7 +204,7 @@ export function Flight({ reduced }: { reduced: boolean }) {
       for (const m of solids) {
         const dx = flight.pos.x - m.pos[0], dz = flight.pos.z - m.pos[2];
         const d = Math.hypot(dx, dz), r = m.radius + 1.2;
-        if (d < r && d > 0.001 && flight.alt < 9) { flight.pos.x = m.pos[0] + (dx / d) * r; flight.pos.z = m.pos[2] + (dz / d) * r; }
+        if (d < r && d > 0.001 && flight.alt < (m.height ?? 9) + 0.5) { flight.pos.x = m.pos[0] + (dx / d) * r; flight.pos.z = m.pos[2] + (dz / d) * r; }
       }
       const mh = mountainHeight(flight.pos.x, flight.pos.z);
       if (mh > flight.alt) flight.alt = Math.min(ALT_MAX * 3, mh + 0.6);
@@ -219,15 +246,50 @@ export function Flight({ reduced }: { reduced: boolean }) {
 
     // camera: behind and above; pulls back as you climb so higher means a wider view
     const altExtra = Math.max(0, flight.alt - CRUISE);
-    const back = 11 + flight.speed * 0.25 + altExtra * 0.9;
+    let back = 11 + flight.speed * 0.25 + altExtra * 0.9;
     camGoal.copy(flight.pos).addScaledVector(fwd, -back);
     camGoal.y = flight.pos.y + 5.2 + altExtra * 0.5;
+    // never put the camera inside a building: move in closer first, then lift over it
+    while (blockedHeight(camGoal) && back > 6) {
+      back -= 1;
+      camGoal.copy(flight.pos).addScaledVector(fwd, -back);
+      camGoal.y = flight.pos.y + 5.2 + altExtra * 0.5;
+    }
+    camGoal.y = Math.max(camGoal.y, blockedHeight(camGoal));
     lookGoal.copy(flight.pos).addScaledVector(fwd, 5);
     lookGoal.y = flight.pos.y - 0.3;
+    // at the project archive, the camera slowly circles the ring of year towers
+    const st = world.get();
+    const idle = !flight.target && !flight.face && flight.speed < 1 && !k.size;
+    if (st.active === "archive" && idle) {
+      if (orbit.current === null) orbit.current = Math.atan2(camera.position.z - ARCHIVE[2], camera.position.x - ARCHIVE[0]);
+      orbit.current += dt * 0.1;
+      const base = groundHeight(ARCHIVE[0], ARCHIVE[2]);
+      camGoal.set(ARCHIVE[0] + Math.cos(orbit.current) * 27, base + 12, ARCHIVE[2] + Math.sin(orbit.current) * 27);
+      lookGoal.set(ARCHIVE[0], base + 3.5, ARCHIVE[2]);
+      // the tower nearest the camera is the year the panel highlights
+      let bestI = 0, bestD = Infinity;
+      archive.forEach((_, i) => {
+        const a = yearAngle(i);
+        const d = Math.hypot(ARCHIVE[0] + Math.cos(a) * ARCHIVE_RING - camGoal.x, ARCHIVE[2] + Math.sin(a) * ARCHIVE_RING - camGoal.z);
+        if (d < bestD) { bestD = d; bestI = i; }
+      });
+      if (st.archiveYear !== archive[bestI].year) world.set({ archiveYear: archive[bestI].year });
+    } else orbit.current = null;
+    const cockpit = st.camera === "cockpit" && orbit.current === null;
+    if (cockpit) {
+      // sitting on the plane: just above its centre, looking where it flies
+      const pitch = k.has("climb") ? 0.18 : k.has("dive") ? -0.25 : -0.06;
+      camGoal.copy(flight.pos).addScaledVector(fwd, 0.4);
+      camGoal.y = flight.pos.y + 0.55;
+      lookGoal.copy(flight.pos).addScaledVector(fwd, 30);
+      lookGoal.y = flight.pos.y + 0.55 + pitch * 30;
+    }
+    (body.current?.children[0] as THREE.Object3D | undefined)?.scale.setScalar(cockpit ? 0.6 : 1.6);
     if (flight.snapCamera) {
       camera.position.copy(camGoal); look.copy(lookGoal); flight.snapCamera = false;
     } else {
-      const a = 1 - Math.exp(-dt * (reduced ? 6 : 2.6));
+      const a = cockpit ? 1 - Math.exp(-dt * 14) : 1 - Math.exp(-dt * (reduced ? 6 : orbit.current !== null ? 1.2 : 2.6));
       camera.position.lerp(camGoal, a);
       look.lerp(lookGoal, a);
     }

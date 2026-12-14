@@ -7,7 +7,9 @@ import { Flight } from "./Flight";
 import { Ground, useFollowShadow } from "./Ground";
 import { Places } from "./Places";
 import { Landscape } from "./Landscape";
-import { flight, world } from "./state";
+import { ArchiveRing } from "./Archive";
+import { RaceCourse } from "./Race";
+import { flight, flyToPoint, world } from "./state";
 
 function Sun() {
   const light = useRef<THREE.DirectionalLight>(null);
@@ -54,9 +56,11 @@ export default function World({ reduced }: { reduced: boolean }) {
         <Lightformer form="ring" intensity={1.2} position={[20, 10, 15]} scale={10} color="#c8b8ff" />
       </Environment>
       <Suspense fallback={null}>
-        <Ground onPick={(p) => { flight.target = p; flight.face = null; flight.keys.clear(); world.set({ dismissed: null, tour: null }); }} />
+        <Ground onPick={(p) => { flyToPoint(p); flight.keys.clear(); world.set({ dismissed: null, tour: null }); }} />
         <Places />
         <Landscape />
+        <ArchiveRing />
+        <RaceCourse />
         <Flight reduced={reduced} />
         <Loaded />
       </Suspense>

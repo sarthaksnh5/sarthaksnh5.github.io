@@ -3,6 +3,7 @@ import { archive, caseStudies, jobs, notOnList, openSource, process, profile, pr
 import { Route } from "../routes";
 import { poiById, tours } from "../world/layout";
 import { flight, flyTo, launchPlane, spawn, teleport, Tour, useWorld, world } from "../world/state";
+import { bestTime, GATES, startRace, stopRace } from "../world/Race";
 import { ContactForm, DirectContact } from "./ContactForm";
 
 const serviceById = Object.fromEntries(services.map((s) => [`ws-${s.id}`, s]));
@@ -110,13 +111,17 @@ function Launch({ preferRole }: { preferRole: boolean }) {
 }
 
 function Archive() {
+  const year = useWorld((s) => s.archiveYear);
+  useEffect(() => {
+    document.querySelector(".archive .is-on")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [year]);
   return (
     <>
       <p className="panel__hook">Building things since 2017.</p>
-      <p>Every public project, newest first. Arduino and robots, then computer vision, then apps, then the backends that run them.</p>
+      <p>One paper tower per year, one block per project. The camera circles them; the year you are facing lights up here.</p>
       <ol className="archive">
         {archive.map((y) => (
-          <li key={y.year}>
+          <li key={y.year} className={y.year === year ? "is-on" : ""}>
             <span className="archive__year">{y.year}</span>
             <ul>{y.items.map((r) => <li key={r.url}><a href={r.url} target="_blank" rel="noreferrer">{r.name}</a> <span className="muted small">{r.what}</span></li>)}</ul>
           </li>
@@ -149,6 +154,7 @@ function PanelBody({ id, onNav }: { id: string; onNav: (r: Route) => void }) {
             <span className="door__go">See what I build →</span>
           </button>
         </div>
+        <button className="linkish small" onClick={() => flyTo("race")}>Just here to fly? Test your flying skills →</button>
         <ul className="proof proof--mini">{proof.slice(0, 4).map((p) => <li key={p.label}><strong>{p.value}</strong><span>{p.label}</span></li>)}</ul>
       </>
     );
@@ -184,6 +190,22 @@ function PanelBody({ id, onNav }: { id: string; onNav: (r: Route) => void }) {
       </>
     );
   if (id === "archive") return <Archive />;
+  if (id === "race") {
+    const best = bestTime();
+    return (
+      <>
+        <p className="panel__hook">Like FPV drone racing, with paper.</p>
+        <p>Fly through {GATES.length} glowing gates down the south valley, as fast as you can. The next gate glows violet.</p>
+        <ul className="ticks">
+          <li><strong>W A S D</strong> or arrows to steer</li>
+          <li><strong>E / Q</strong> to climb and dive to each gate's height</li>
+          <li><strong>C</strong> for the cockpit view, if you are brave</li>
+        </ul>
+        <p className="muted small">{best ? `Your best: ${best.toFixed(2)} s` : "No time set yet on this device."}</p>
+        <Primary onClick={startRace}>Start the race</Primary>
+      </>
+    );
+  }
   if (id === "core")
     return (
       <>
@@ -240,6 +262,7 @@ function titleFor(id: string) {
   if (id === "welcome") return `Hi, I'm ${profile.short}.`;
   if (id === "launch") return "Launch pad: let's talk";
   if (id === "archive") return "Project archive";
+  if (id === "race") return "Test your flying skills";
   return poiById[id]?.title ?? "";
 }
 
@@ -247,7 +270,42 @@ const ALL_PLACES: { group: string; items: [string, string][] }[] = [
   { group: "Hire me", items: [["story", "My story"], ["niti", "NITI Aayog"], ["dassault", "Dassault Systèmes"], ["gladminds", "Gladminds"], ["library", "Open source"], ["archive", "Project archive (2017 → now)"]] },
   { group: "Build with me", items: [["core", "AI Core: all services"], ...services.map((s) => [`ws-${s.id}`, s.name] as [string, string]), ["hangar", "Selected work"]] },
   { group: "Talk", items: [["launch", "Launch pad: contact"], ["welcome", "Back to the start"]] },
+  { group: "Play", items: [["race", "Test your flying skills (race)"]] },
 ];
+
+function RaceHud() {
+  const race = useWorld((s) => s.race);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!race || race.end) return;
+    const t = setInterval(() => tick((x) => x + 1), 100);
+    return () => clearInterval(t);
+  }, [race]);
+  if (!race) return null;
+  const now = performance.now();
+  if (race.end) {
+    const time = (race.end - race.start) / 1000;
+    const best = bestTime();
+    return (
+      <div className="race race--done" role="status">
+        <p className="hand race__big">Finished in {time.toFixed(2)} s</p>
+        <p className="muted">{best && best < time - 0.005 ? `Your best is ${best.toFixed(2)} s` : "That's your best time!"}</p>
+        <div className="row">
+          <button className="btn btn--primary" data-primary onClick={startRace}>Race again<kbd className="kbd" aria-hidden>↵</kbd></button>
+          <button className="btn btn--ghost" onClick={() => { stopRace(); flyTo("welcome"); }}>Back to the napkin</button>
+        </div>
+      </div>
+    );
+  }
+  if (now < race.start) return <div className="race race--count" role="status"><span className="hand">{Math.ceil((race.start - now) / 1000)}</span></div>;
+  return (
+    <div className="race" role="status">
+      <strong>Gate {race.next + 1}/{GATES.length}</strong>
+      <span className="race__time">{((now - race.start) / 1000).toFixed(1)} s</span>
+      <button className="btn btn--ghost btn--small" onClick={stopRace}>Quit</button>
+    </div>
+  );
+}
 
 export function Hud({ route, onNav, onClassic, touch }: { route: Route; onNav: (r: Route) => void; onClassic: () => void; touch: boolean }) {
   const active = useWorld((s) => s.active);
@@ -256,6 +314,8 @@ export function Hud({ route, onNav, onClassic, touch }: { route: Route; onNav: (
   const moving = useWorld((s) => s.moving);
   const loaded = useWorld((s) => s.loaded);
   const edge = useWorld((s) => s.edge);
+  const cam = useWorld((s) => s.camera);
+  const raceOn = useWorld((s) => !!s.race);
   const crashes = useWorld((s) => s.crashes);
   const [crashTip, setCrashTip] = useState(false);
   useEffect(() => {
@@ -285,7 +345,7 @@ export function Hud({ route, onNav, onClassic, touch }: { route: Route; onNav: (
       if (typing) return;
       if ((e.key === "Enter" || e.key === " ") && !(t && (t.tagName === "BUTTON" || t.tagName === "A"))) {
         // press the main button of the place you are at; on a tour with nothing to press, go on
-        const btn = document.querySelector<HTMLElement>(".panel [data-primary]:not(:disabled)") ?? document.querySelector<HTMLElement>(".tournav [data-next]");
+        const btn = document.querySelector<HTMLElement>(".panel [data-primary]:not(:disabled)") ?? document.querySelector<HTMLElement>(".race [data-primary]") ?? document.querySelector<HTMLElement>(".tournav [data-next]");
         if (btn) { e.preventDefault(); btn.click(); }
         return;
       }
@@ -340,6 +400,8 @@ export function Hud({ route, onNav, onClassic, touch }: { route: Route; onNav: (
 
       {tour && <TourNav tour={tour} at={active} />}
 
+      <RaceHud />
+
       <div className="dock">
         <div className="autopilot">
           {autoOpen && (
@@ -349,10 +411,13 @@ export function Hud({ route, onNav, onClassic, touch }: { route: Route; onNav: (
               <button role="menuitem" onClick={() => { setAutoOpen(false); onNav({ page: "services" }); }}><strong>Services tour</strong><span>10 stops · for founders</span></button>
             </div>
           )}
-          <button className={`btn btn--small autopilot__btn${tour ? " is-on" : ""}`} aria-expanded={autoOpen} onClick={() => { if (tour) { world.set({ tour: null }); flight.target = null; flight.face = null; } else setAutoOpen((o) => !o); }}>
+          <button className={`btn btn--small autopilot__btn${tour ? " is-on" : ""}`} aria-expanded={autoOpen} onClick={() => { if (tour) { world.set({ tour: null }); flight.target = null; flight.path = []; flight.face = null; } else setAutoOpen((o) => !o); }}>
             <span aria-hidden>✈</span> {tour ? "Stop autopilot" : "Autopilot"}
           </button>
         </div>
+        <button className="btn btn--small autopilot__btn" onClick={() => world.set({ camera: cam === "chase" ? "cockpit" : "chase" })} title="Switch camera (C)">
+          {cam === "chase" ? "🎥 Cockpit view" : "🎥 Chase view"}<kbd className="kbd" aria-hidden>C</kbd>
+        </button>
         {touch && (
           <div className="altitude" aria-label="Height">
             <button aria-label="Fly higher" onPointerDown={() => flight.keys.add("climb")} onPointerUp={() => flight.keys.delete("climb")} onPointerLeave={() => flight.keys.delete("climb")}>▲</button>
@@ -367,7 +432,7 @@ export function Hud({ route, onNav, onClassic, touch }: { route: Route; onNav: (
         </p>
       )}
 
-      {keyTip && !tour && !autoOpen && (
+      {keyTip && !tour && !autoOpen && !raceOn && (
         <div className="nudge nudge--top" role="status">
           <span>E / Q to climb and dive. Prefer to sit back?</span>
           <button className="btn btn--small btn--primary" onClick={() => { setKeyTip(false); setAutoOpen(true); }}>✈ Autopilot</button>
@@ -384,7 +449,7 @@ export function Hud({ route, onNav, onClassic, touch }: { route: Route; onNav: (
 
       {loaded && hint && !nudge && !tour && !(touch && show) && (
         <p className="hint" onClick={() => setHint(false)}>
-          {touch ? "Tap anywhere to fly there, or press Autopilot for a guided tour." : "W A S D to fly, E / Q for height, click to fly somewhere, or press Autopilot."}
+          {touch ? "Tap anywhere to fly there, or press Autopilot for a guided tour." : "W A S D to fly, E / Q for height, C to switch camera, click to fly somewhere, or press Autopilot."}
         </p>
       )}
     </div>

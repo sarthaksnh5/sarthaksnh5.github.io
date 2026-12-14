@@ -1,8 +1,8 @@
-import { useGLTF } from "@react-three/drei";
+import { Line, useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { FLY_RADIUS, NAPKIN } from "./layout";
+import { FLY_RADIUS, groundHeight, models, NAPKIN } from "./layout";
 
 // Everything outside the napkin: an endless paper landscape, folded-paper mountains, trees and clouds.
 // Mountains near the napkin can be flown around (and crashed into); the far ranges are scenery.
@@ -23,7 +23,13 @@ export const peaks: Peak[] = (() => {
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * Math.PI * 2 + (r() - 0.5) * 0.25;
     const d = 150 + r() * 60;
+    const px = Math.cos(a) * d, pz = Math.sin(a) * d;
+    if (Math.abs(px) < 55 && pz > 80) { r(); r(); r(); continue; } // keep the race course valley open
     out.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, r: 22 + r() * 14, h: 26 + r() * 22, kind: i % 3, rot: r() * 6.28, far: false });
+  }
+  // small hills on the empty south half of the napkin, so the start is not a blank page
+  for (const [x, z, rr, h] of [[-58, 52, 11, 7], [-70, 70, 9, 5], [62, 58, 12, 8], [48, 76, 8, 5], [-34, 74, 7, 4.5], [72, 30, 8, 5]] as const) {
+    out.push({ x, z, r: rr, h, kind: out.length % 3, rot: r() * 6.28, far: false });
   }
   // the big ranges on the horizon
   for (let i = 0; i < 26; i++) {
@@ -169,10 +175,22 @@ function Trees() {
       for (let k = 0; k < n; k++) {
         const x = cx + (r() - 0.5) * 22, z = cz + (r() - 0.5) * 22;
         if (Math.max(Math.abs(x), Math.abs(z)) < NAPKIN / 2 + 6) continue;
+        if (Math.abs(x) < 30 && z > 80) continue; // race course valley
         if (mountainHeight(x, z) > 2) continue;
         const s = 1.4 + r() * 1.6;
         const m = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r() * 6.28, 0)), new THREE.Vector3(s, s * (0.9 + r() * 0.4), s));
         (r() > 0.4 ? a : b).push(m);
+      }
+    }
+    // groves on the napkin's empty south half and east edge
+    const groves: [number, number, number][] = [[-40, 40, 9], [-22, 58, 7], [30, 42, 9], [40, 62, 8], [-62, 30, 7], [70, 8, 6], [-75, 5, 6], [24, 22, 5], [-24, 24, 5], [60, -78, 7], [-78, -40, 6]];
+    for (const [gx, gz, n] of groves) {
+      for (let k = 0; k < n; k++) {
+        const x = gx + (r() - 0.5) * 14, z = gz + (r() - 0.5) * 14;
+        if (Math.abs(x) < 9 && z > 0) continue; // race lane and start
+        const s = 1.1 + r() * 1.1;
+        const m = new THREE.Matrix4().compose(new THREE.Vector3(x, groundHeight(x, z) - 0.05, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r() * 6.28, 0)), new THREE.Vector3(s, s, s));
+        (r() > 0.45 ? a : b).push(m);
       }
     }
     return [a, b];
@@ -210,6 +228,47 @@ function Clouds() {
   );
 }
 
+// Where you can crash: a red pencil ring round every building, and flags along the edge of the map.
+function Zones() {
+  const rings = useMemo(
+    () =>
+      models.filter((m) => m.radius > 0 && !m.alwaysBuilt).map((m) => {
+        const r = m.radius + 1.4;
+        const pts: [number, number, number][] = [];
+        for (let i = 0; i <= 64; i++) {
+          const a = (i / 64) * Math.PI * 2;
+          const x = m.pos[0] + Math.cos(a) * r, z = m.pos[2] + Math.sin(a) * r;
+          pts.push([x, groundHeight(x, z) + 0.07, z]);
+        }
+        return pts;
+      }),
+    []
+  );
+  const edge = useMemo(() => {
+    const pts: [number, number, number][] = [];
+    for (let i = 0; i <= 256; i++) {
+      const a = (i / 256) * Math.PI * 2;
+      pts.push([Math.cos(a) * FLY_RADIUS, 0.05, Math.sin(a) * FLY_RADIUS]);
+    }
+    return pts;
+  }, []);
+  const flags = useMemo(() => Array.from({ length: 64 }, (_, i) => (i / 64) * Math.PI * 2), []);
+  return (
+    <>
+      {rings.map((pts, i) => (
+        <Line key={i} points={pts} color="#d9480f" lineWidth={0.12} worldUnits dashed dashSize={0.7} gapSize={0.5} transparent opacity={0.75} />
+      ))}
+      <Line points={edge} color="#d9480f" lineWidth={0.6} worldUnits dashed dashSize={4} gapSize={3} />
+      {flags.map((a) => (
+        <group key={a} position={[Math.cos(a) * FLY_RADIUS, 0, Math.sin(a) * FLY_RADIUS]} rotation-y={-a}>
+          <mesh position={[0, 3, 0]} castShadow><cylinderGeometry args={[0.12, 0.12, 6, 6]} /><meshStandardMaterial color="#3a3a42" /></mesh>
+          <mesh position={[0, 5.2, 0.9]}><boxGeometry args={[0.05, 1.2, 1.8]} /><meshStandardMaterial color="#e8590c" roughness={0.8} /></mesh>
+        </group>
+      ))}
+    </>
+  );
+}
+
 export function Landscape() {
   return (
     <>
@@ -218,6 +277,7 @@ export function Landscape() {
       <Mountains />
       <Trees />
       <Clouds />
+      <Zones />
     </>
   );
 }
