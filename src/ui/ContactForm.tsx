@@ -3,7 +3,7 @@ import { buildKinds, profile, timelines } from "../content";
 
 const KEY = (import.meta as any).env?.VITE_WEB3FORMS_KEY as string | undefined;
 
-type Mode = "idea" | "role";
+type Mode = "idea" | "role" | "hi";
 
 async function send(subject: string, fields: Record<string, string>) {
   if (!KEY) {
@@ -51,6 +51,8 @@ export function ContactForm({ mode, preset, onSent }: { mode: Mode; preset?: str
     const ok =
       mode === "idea"
         ? await send(`New idea: ${kind || "not sure"}`, { name, email, whatsapp: extra, building: kind, idea, timeline })
+        : mode === "hi"
+        ? await send(`Hello from the portfolio: ${name}`, { name, email, message: idea })
         : await send(`Role conversation: ${name}`, { name, email, company: extra, message: idea });
     setState(ok ? "sent" : "error");
     if (ok) onSent?.();
@@ -69,16 +71,16 @@ export function ContactForm({ mode, preset, onSent }: { mode: Mode; preset?: str
       </div>
     );
 
-  if (mode === "role")
+  if (mode === "role" || mode === "hi")
     return (
       <form className="form" onSubmit={submit}>
         <div className="form__row">
           <label>Your name<input value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" /></label>
-          <label>Work email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" /></label>
+          <label>{mode === "hi" ? "Your email" : "Work email"}<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" /></label>
         </div>
-        <label>Company (optional)<input value={extra} onChange={(e) => setExtra(e.target.value)} autoComplete="organization" /></label>
-        <label>About the role<textarea rows={3} value={idea} onChange={(e) => setIdea(e.target.value)} placeholder="Team, stack, remote or relocation…" /></label>
-        <button className="btn btn--primary" disabled={state === "sending" || !name || !emailOk}>
+        {mode === "role" && <label>Company (optional)<input value={extra} onChange={(e) => setExtra(e.target.value)} autoComplete="organization" /></label>}
+        <label>{mode === "hi" ? "Message" : "About the role"}<textarea rows={3} value={idea} onChange={(e) => setIdea(e.target.value)} placeholder={mode === "hi" ? "Say hi, ask anything…" : "Team, stack, remote or relocation…"} /></label>
+        <button className="btn btn--primary" data-primary disabled={state === "sending" || !name || !emailOk}>
           {state === "sending" ? "Sending…" : "Send"}
         </button>
         {state === "error" && <p className="form__error">That didn't go through. Email me directly at {profile.email}.</p>}

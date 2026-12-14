@@ -6,7 +6,11 @@ export const NAPKIN = 170;
 export const CRUISE = 3.2;
 
 const perlin = new ImprovedNoise();
+export const FLY_RADIUS = 235; // the plane can roam this far from the centre: napkin plus the free-flight valleys
+export const ALT_MIN = 1.6, ALT_MAX = 16;
+
 export function groundHeight(x: number, z: number) {
+  if (Math.max(Math.abs(x), Math.abs(z)) > NAPKIN / 2) return 0; // the paper landscape around the napkin
   let y = 0.25 * perlin.noise(x * 0.035, z * 0.035, 0.3) + 0.06 * perlin.noise(x * 0.2, z * 0.2, 1.7);
   y -= 0.08 * Math.exp(-((x / 0.5) ** 2)) + 0.08 * Math.exp(-((z / 0.5) ** 2)); // old fold creases
   const d = Math.max(Math.abs(x), Math.abs(z)) / (NAPKIN / 2);
@@ -75,6 +79,7 @@ export const pois: Poi[] = [
   { id: "dassault", look: [-46, 0, -22], title: "Dassault Systèmes", route: "resume", at: stand([-46, 0, -22], [-30, 0, -14], 9), radius: 7 },
   { id: "gladminds", look: [-60, 0, -36], title: "Gladminds", route: "resume", at: stand([-60, 0, -36], [-46, 0, -22], 11), radius: 7 },
   { id: "library", look: [-58, 0, -58], title: "Open source & toolkit", route: "resume", at: stand([-58, 0, -58], [-60, 0, -36], 11), radius: 7 },
+  { id: "archive", look: [-58, 0, -58], title: "Project archive", route: "resume", at: stand([-58, 0, -58], [-30, 0, -62], 13), radius: 7 },
   { id: "core", look: CORE, title: "Any software you need", route: "services", at: stand(CORE, [0, 0, 0], 11), radius: 6 },
   ...WORKSHOP_IDS.map((id, i) => ({
     id: `ws-${id}`, look: workshopPos[i], title: id, route: "services" as const, at: stand(workshopPos[i], CORE, -8.5), radius: 5.5,
@@ -87,7 +92,7 @@ export const pois: Poi[] = [
 export const poiById = Object.fromEntries(pois.map((p) => [p.id, p]));
 
 export const tours: Record<"resume" | "services", string[]> = {
-  resume: ["story", "niti", "dassault", "gladminds", "library", "launch"],
+  resume: ["story", "niti", "dassault", "gladminds", "library", "archive", "launch"],
   services: ["core", "ws-ai", "ws-web", "ws-mobile", "ws-backend", "ws-maps", "ws-scale", "ws-open", "hangar", "launch"],
 };
 
@@ -115,4 +120,5 @@ export const groundLabels = [
   { text: "Selected work", pos: [34, 0, -50] as Vec, rot: 0.1, size: 2.2 },
   { text: "Launch pad", pos: [-9, 0, -40] as Vec, rot: 0, size: 2.2 },
   { text: "Open source", pos: [-46, 0, -62] as Vec, rot: 0.6, size: 2.0 },
+  { text: "Project archive · 2017 → now", pos: [-40, 0, -70] as Vec, rot: 0.15, size: 1.6 },
 ];

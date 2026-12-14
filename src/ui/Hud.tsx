@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { caseStudies, jobs, notOnList, openSource, process, profile, proof, services, skills, story } from "../content";
+import { archive, caseStudies, jobs, notOnList, openSource, process, profile, proof, Repo, services, skills, story } from "../content";
 import { Route } from "../routes";
 import { poiById, tours } from "../world/layout";
-import { flight, flyTo, spawn, teleport, Tour, useWorld, world } from "../world/state";
+import { flight, flyTo, launchPlane, spawn, teleport, Tour, useWorld, world } from "../world/state";
 import { ContactForm, DirectContact } from "./ContactForm";
 
 const serviceById = Object.fromEntries(services.map((s) => [`ws-${s.id}`, s]));
@@ -12,6 +12,25 @@ const kindFor: Record<string, string> = { ai: "AI agent / automation", web: "Web
 export function startTour(name: "resume" | "services", index = 0) {
   world.set({ tour: { name, index }, dismissed: null });
   flyTo(tours[name][index]);
+}
+
+// The button Enter or Space presses at the current stop.
+function Primary({ children, onClick, small = false }: { children: React.ReactNode; onClick: () => void; small?: boolean }) {
+  return (
+    <button className={`btn btn--primary${small ? " btn--small" : ""}`} data-primary onClick={onClick}>
+      {children}<kbd className="kbd" aria-hidden>↵</kbd>
+    </button>
+  );
+}
+
+function Repos({ items }: { items: Repo[] }) {
+  return (
+    <ul className="repos">
+      {items.map((r) => (
+        <li key={r.url}><a href={r.url} target="_blank" rel="noreferrer"><strong>{r.name}</strong><span>{r.what}</span></a></li>
+      ))}
+    </ul>
+  );
 }
 
 function TourNav({ tour, at }: { tour: NonNullable<Tour>; at: string | null }) {
@@ -26,7 +45,7 @@ function TourNav({ tour, at }: { tour: NonNullable<Tour>; at: string | null }) {
         {!arrived && <em> · flying…</em>}
       </span>
       {i < stops.length - 1 ? (
-        <button className="btn btn--primary btn--small" onClick={() => startTour(tour.name, i + 1)}>Next stop →</button>
+        <button className="btn btn--primary btn--small" data-next onClick={() => startTour(tour.name, i + 1)}>Next stop →</button>
       ) : (
         <button className="btn btn--ghost btn--small" onClick={() => world.set({ tour: null })}>End tour</button>
       )}
@@ -34,34 +53,80 @@ function TourNav({ tour, at }: { tour: NonNullable<Tour>; at: string | null }) {
   );
 }
 
+const serviceOrder = [...services.map((x) => `ws-${x.id}`), "ws-open"];
+
 function ServicePanel({ id, onStart }: { id: string; onStart: (kind: string) => void }) {
   const s = serviceById[id];
+  const next = serviceOrder[(serviceOrder.indexOf(id) + 1) % serviceOrder.length];
   return (
     <>
       <p className="panel__hook">{s.hook}</p>
-      <p>{s.what}</p>
-      <ul className="ticks">{s.youGet.map((g) => <li key={g}>{g}</li>)}</ul>
-      <p className="muted small"><strong>Proof:</strong> {s.proof}</p>
-      <p className="muted small">{s.timeline}</p>
-      <button className="btn btn--primary" onClick={() => onStart(kindFor[s.id] ?? "Not sure yet")}>Start a project like this</button>
+      <dl className="facts">
+        <dt>What it is</dt><dd>{s.what}</dd>
+        <dt>What you get</dt><dd><ul className="ticks">{s.youGet.map((g) => <li key={g}>{g}</li>)}</ul></dd>
+        <dt>Already built</dt><dd><Repos items={s.built} /><p className="muted small">At work: {s.proof}</p></dd>
+        <dt>How long</dt><dd>{s.timeline}</dd>
+        <dt>How we start</dt><dd>You describe it in two minutes. You get a written plan within 48 hours, free.</dd>
+      </dl>
+      <div className="row">
+        <Primary onClick={() => onStart(kindFor[s.id] ?? "Not sure yet")}>Start a project like this</Primary>
+        <button className="btn btn--ghost" onClick={() => flyTo(next)}>Next service →</button>
+      </div>
     </>
   );
 }
 
+const LAUNCH_CHOICES = [
+  { mode: "idea" as const, title: "I have a project", text: "Tell me what to build. Plan in 48 hours." },
+  { mode: "role" as const, title: "I'm hiring", text: "A role, a team, or a contract." },
+  { mode: "hi" as const, title: "Just saying hi", text: "A question, feedback, anything." },
+];
+
 function Launch({ preferRole }: { preferRole: boolean }) {
-  const [mode, setMode] = useState<"idea" | "role">(preferRole ? "role" : "idea");
   const preset = useWorld((s) => s.preset);
+  const [mode, setMode] = useState<"idea" | "role" | "hi" | null>(preset ? "idea" : null);
+  if (!mode)
+    return (
+      <>
+        <p>Your message takes off from here. What brings you?</p>
+        <div className="choices">
+          {LAUNCH_CHOICES.map((c, i) => (
+            <button key={c.mode} className="choice" data-primary={(preferRole ? c.mode === "role" : i === 0) || undefined} onClick={() => setMode(c.mode)}>
+              <strong>{c.title}</strong><span>{c.text}</span>
+            </button>
+          ))}
+        </div>
+        <p className="muted small">Or reach me directly:</p>
+        <DirectContact compact />
+      </>
+    );
   return (
     <>
-      <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={mode === "idea"} className={mode === "idea" ? "is-on" : ""} onClick={() => setMode("idea")}>I have an idea</button>
-        <button role="tab" aria-selected={mode === "role"} className={mode === "role" ? "is-on" : ""} onClick={() => setMode("role")}>Talk about a role</button>
-      </div>
-      <ContactForm key={mode + (preset ?? "")} mode={mode} preset={mode === "idea" ? preset : undefined} />
+      <button className="linkish" onClick={() => setMode(null)}>← {LAUNCH_CHOICES.find((c) => c.mode === mode)!.title}</button>
+      <ContactForm key={mode + (preset ?? "")} mode={mode} preset={mode === "idea" ? preset : undefined} onSent={launchPlane} />
       <DirectContact compact />
     </>
   );
 }
+
+function Archive() {
+  return (
+    <>
+      <p className="panel__hook">Building things since 2017.</p>
+      <p>Every public project, newest first. Arduino and robots, then computer vision, then apps, then the backends that run them.</p>
+      <ol className="archive">
+        {archive.map((y) => (
+          <li key={y.year}>
+            <span className="archive__year">{y.year}</span>
+            <ul>{y.items.map((r) => <li key={r.url}><a href={r.url} target="_blank" rel="noreferrer">{r.name}</a> <span className="muted small">{r.what}</span></li>)}</ul>
+          </li>
+        ))}
+      </ol>
+      <a className="btn btn--ghost btn--small" href={profile.github} target="_blank" rel="noreferrer">All repos on GitHub ↗</a>
+    </>
+  );
+}
+
 
 function PanelBody({ id, onNav }: { id: string; onNav: (r: Route) => void }) {
   const [work, setWork] = useState<string | null>(null);
@@ -73,7 +138,7 @@ function PanelBody({ id, onNav }: { id: string; onNav: (r: Route) => void }) {
         <p className="panel__hook hand">{profile.tagline}</p>
         <p>{profile.intro}</p>
         <div className="doors doors--panel">
-          <button className="door" onClick={() => { onNav({ page: "resume" }); }}>
+          <button className="door" data-primary onClick={() => { onNav({ page: "resume" }); }}>
             <span className="door__kicker">Recruiters & teams</span>
             <span className="door__title">Hire me</span>
             <span className="door__go">Take the career tour →</span>
@@ -92,7 +157,7 @@ function PanelBody({ id, onNav }: { id: string; onNav: (r: Route) => void }) {
       <>
         {story.paragraphs.map((p) => <p key={p}>{p}</p>)}
         <div className="row">
-          <a className="btn btn--primary btn--small" href={profile.resumePdf} download>Download resume (PDF)</a>
+          <a className="btn btn--primary btn--small" data-primary href={profile.resumePdf} download>Download resume (PDF)<kbd className="kbd" aria-hidden>↵</kbd></a>
           <span className="muted small">{profile.availability}</span>
         </div>
       </>
@@ -118,6 +183,7 @@ function PanelBody({ id, onNav }: { id: string; onNav: (r: Route) => void }) {
         <a className="btn btn--primary btn--small" href={profile.resumePdf} download>Download resume (PDF)</a>
       </>
     );
+  if (id === "archive") return <Archive />;
   if (id === "core")
     return (
       <>
@@ -139,7 +205,9 @@ function PanelBody({ id, onNav }: { id: string; onNav: (r: Route) => void }) {
       <>
         <p className="panel__hook">{notOnList.hook}</p>
         <p>{notOnList.what}</p>
-        <button className="btn btn--primary" onClick={() => start("Not sure yet")}>Tell me the idea</button>
+        <h4>Already built</h4>
+        <Repos items={notOnList.built} />
+        <Primary onClick={() => start("Not sure yet")}>Tell me the idea</Primary>
       </>
     );
   if (id === "hangar") {
@@ -171,11 +239,12 @@ function titleFor(id: string) {
   if (jobById[id]) return jobById[id].company;
   if (id === "welcome") return `Hi, I'm ${profile.short}.`;
   if (id === "launch") return "Launch pad: let's talk";
+  if (id === "archive") return "Project archive";
   return poiById[id]?.title ?? "";
 }
 
 const ALL_PLACES: { group: string; items: [string, string][] }[] = [
-  { group: "Hire me", items: [["story", "My story"], ["niti", "NITI Aayog"], ["dassault", "Dassault Systèmes"], ["gladminds", "Gladminds"], ["library", "Open source"]] },
+  { group: "Hire me", items: [["story", "My story"], ["niti", "NITI Aayog"], ["dassault", "Dassault Systèmes"], ["gladminds", "Gladminds"], ["library", "Open source"], ["archive", "Project archive (2017 → now)"]] },
   { group: "Build with me", items: [["core", "AI Core: all services"], ...services.map((s) => [`ws-${s.id}`, s.name] as [string, string]), ["hangar", "Selected work"]] },
   { group: "Talk", items: [["launch", "Launch pad: contact"], ["welcome", "Back to the start"]] },
 ];
@@ -186,6 +255,15 @@ export function Hud({ route, onNav, onClassic, touch }: { route: Route; onNav: (
   const tour = useWorld((s) => s.tour);
   const moving = useWorld((s) => s.moving);
   const loaded = useWorld((s) => s.loaded);
+  const edge = useWorld((s) => s.edge);
+  const crashes = useWorld((s) => s.crashes);
+  const [crashTip, setCrashTip] = useState(false);
+  useEffect(() => {
+    if (!crashes) return;
+    setCrashTip(true);
+    const t = setTimeout(() => setCrashTip(false), 3000);
+    return () => clearTimeout(t);
+  }, [crashes]);
   const [mapOpen, setMapOpen] = useState(false);
   const [hint, setHint] = useState(true);
   const [nudge, setNudge] = useState(false);
@@ -196,12 +274,32 @@ export function Hud({ route, onNav, onClassic, touch }: { route: Route; onNav: (
     return () => clearTimeout(t);
   }, [loaded, tour, active, dismissed, moving]);
   useEffect(() => { const t = setTimeout(() => setHint(false), 12000); return () => clearTimeout(t); }, []);
+  const [autoOpen, setAutoOpen] = useState(false);
+  const [keyTip, setKeyTip] = useState(false);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setMapOpen(false); if (active) world.set({ dismissed: active }); } };
+    let shown = false;
+    const k = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+      if (e.key === "Escape") { setMapOpen(false); setAutoOpen(false); if (active) world.set({ dismissed: active }); return; }
+      if (typing) return;
+      if ((e.key === "Enter" || e.key === " ") && !(t && (t.tagName === "BUTTON" || t.tagName === "A"))) {
+        // press the main button of the place you are at; on a tour with nothing to press, go on
+        const btn = document.querySelector<HTMLElement>(".panel [data-primary]:not(:disabled)") ?? document.querySelector<HTMLElement>(".tournav [data-next]");
+        if (btn) { e.preventDefault(); btn.click(); }
+        return;
+      }
+      if (!shown && /^(Key[WASD]|Arrow)/.test(e.code) && !world.get().tour) {
+        shown = true;
+        setHint(false);
+        setKeyTip(true);
+        setTimeout(() => setKeyTip(false), 9000);
+      }
+    };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [active]);
-  const show = active && active !== dismissed && !(moving && flight.keys.size > 0);
+  const show = !!active && active !== dismissed;
   const label = useMemo(() => (active ? titleFor(active) : ""), [active]);
 
   return (
@@ -242,6 +340,40 @@ export function Hud({ route, onNav, onClassic, touch }: { route: Route; onNav: (
 
       {tour && <TourNav tour={tour} at={active} />}
 
+      <div className="dock">
+        <div className="autopilot">
+          {autoOpen && (
+            <div className="autopilot__menu" role="menu">
+              <p className="small muted">Sit back. The plane flies you to every stop.</p>
+              <button role="menuitem" onClick={() => { setAutoOpen(false); onNav({ page: "resume" }); }}><strong>Career tour</strong><span>7 stops · for recruiters</span></button>
+              <button role="menuitem" onClick={() => { setAutoOpen(false); onNav({ page: "services" }); }}><strong>Services tour</strong><span>10 stops · for founders</span></button>
+            </div>
+          )}
+          <button className={`btn btn--small autopilot__btn${tour ? " is-on" : ""}`} aria-expanded={autoOpen} onClick={() => { if (tour) { world.set({ tour: null }); flight.target = null; flight.face = null; } else setAutoOpen((o) => !o); }}>
+            <span aria-hidden>✈</span> {tour ? "Stop autopilot" : "Autopilot"}
+          </button>
+        </div>
+        {touch && (
+          <div className="altitude" aria-label="Height">
+            <button aria-label="Fly higher" onPointerDown={() => flight.keys.add("climb")} onPointerUp={() => flight.keys.delete("climb")} onPointerLeave={() => flight.keys.delete("climb")}>▲</button>
+            <button aria-label="Fly lower" onPointerDown={() => flight.keys.add("dive")} onPointerUp={() => flight.keys.delete("dive")} onPointerLeave={() => flight.keys.delete("dive")}>▼</button>
+          </div>
+        )}
+      </div>
+
+      {(edge || crashTip) && (
+        <p className="toast" role="status">
+          {crashTip ? "Crumpled! Paper planes unfold. Press E to fly higher over things." : "That's the edge of the map for now. Turning you back."}
+        </p>
+      )}
+
+      {keyTip && !tour && !autoOpen && (
+        <div className="nudge nudge--top" role="status">
+          <span>E / Q to climb and dive. Prefer to sit back?</span>
+          <button className="btn btn--small btn--primary" onClick={() => { setKeyTip(false); setAutoOpen(true); }}>✈ Autopilot</button>
+        </div>
+      )}
+
       {nudge && !tour && !show && (
         <div className="nudge" role="status">
           <span>Not sure where to go? Let the plane fly you around.</span>
@@ -252,7 +384,7 @@ export function Hud({ route, onNav, onClassic, touch }: { route: Route; onNav: (
 
       {loaded && hint && !nudge && !tour && !(touch && show) && (
         <p className="hint" onClick={() => setHint(false)}>
-          {touch ? "Tap anywhere on the napkin to fly there." : "Fly with W A S D or the arrow keys, or click anywhere on the napkin."}
+          {touch ? "Tap anywhere to fly there, or press Autopilot for a guided tour." : "W A S D to fly, E / Q for height, click to fly somewhere, or press Autopilot."}
         </p>
       )}
     </div>

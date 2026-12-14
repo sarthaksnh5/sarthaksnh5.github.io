@@ -37,30 +37,6 @@ function napkinTexture() {
   return t;
 }
 
-function woodTexture() {
-  const c = document.createElement("canvas");
-  c.width = 1024; c.height = 256;
-  const g = c.getContext("2d")!;
-  const r = rng(3);
-  for (let y = 0; y < 256; y++) {
-    const v = 0.5 + 0.5 * Math.sin(y * 0.09 + Math.sin(y * 0.013) * 6);
-    const l = 14 + v * 12 + r() * 3;
-    g.fillStyle = `hsl(22, 45%, ${l}%)`;
-    g.fillRect(0, y, 1024, 1);
-  }
-  for (let i = 0; i < 400; i++) {
-    g.strokeStyle = `rgba(20,8,2,${0.05 + r() * 0.12})`;
-    g.beginPath(); const y = r() * 256; g.moveTo(0, y);
-    for (let x = 0; x <= 1024; x += 64) g.lineTo(x, y + Math.sin(x * 0.01 + i) * 3);
-    g.stroke();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(3, 12);
-  t.anisotropy = 8;
-  return t;
-}
 
 function Napkin({ onPick }: { onPick: (p: THREE.Vector3) => void }) {
   const geo = useMemo(() => {
@@ -90,15 +66,6 @@ function Napkin({ onPick }: { onPick: (p: THREE.Vector3) => void }) {
   );
 }
 
-function Desk() {
-  const tex = useMemo(woodTexture, []);
-  return (
-    <mesh rotation-x={-Math.PI / 2} position-y={-0.06} receiveShadow>
-      <planeGeometry args={[900, 900]} />
-      <meshPhysicalMaterial map={tex} roughness={0.38} clearcoat={0.6} clearcoatRoughness={0.12} />
-    </mesh>
-  );
-}
 
 const lift = (p: Vec, h = 0.05): [number, number, number] => [p[0], groundHeight(p[0], p[2]) + h, p[2]];
 
@@ -188,7 +155,6 @@ function GroundText({ text, pos, rot = 0, size = 2, font = HAND_FONT, color = GR
 export function Ground({ onPick }: { onPick: (p: THREE.Vector3) => void }) {
   return (
     <group>
-      <Desk />
       <Napkin onPick={onPick} />
       <Roads />
       <Streams />

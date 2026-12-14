@@ -127,6 +127,8 @@ export const skills = [
 
 export const education = "B.E. Computer Science · Chandigarh College of Engineering and Technology · 2022";
 
+export type Repo = { name: string; url: string; what: string };
+
 export type Service = {
   id: string;
   name: string;
@@ -135,6 +137,7 @@ export type Service = {
   youGet: string[];
   proof: string;
   timeline: string;
+  built: Repo[]; // real public repos that show this service
 };
 
 export const services: Service[] = [
@@ -146,6 +149,12 @@ export const services: Service[] = [
     youGet: ["An agent wired into your tools and data", "Guardrails and logs so you can trust it", "A dashboard to see what it did"],
     proof: "My LLM triage removed ~12 hours a week of manual work; an earlier chatbot answered ~32% of questions on its own.",
     timeline: "Typical first version: 2–4 weeks",
+    built: [
+      { name: "Spur AI chat agent", url: "https://github.com/sarthaksnh5/Scalable-Chat-Widget", what: "Live support chat with an LLM, React + Node + Postgres" },
+      { name: "YOLO vehicle tracker", url: "https://github.com/sarthaksnh5/Vehicle-Tracker-YOLO", what: "Detects and tracks vehicles in video with YOLOv8 + ByteTrack" },
+      { name: "Mudra detection", url: "https://github.com/sarthaksnh5/Mudras-Detection-Web-Application", what: "Upload a photo or video, a trained model names the hand gesture" },
+      { name: "Price prediction", url: "https://github.com/sarthaksnh5/Price-Prediciton-Framework", what: "Price elasticity and revenue scenarios from real sales data" },
+    ],
   },
   {
     id: "web",
@@ -155,6 +164,11 @@ export const services: Service[] = [
     youGet: ["React or Vue front end", "Django or FastAPI back end", "Deployed, with your own accounts"],
     proof: "12 core modules shipped on a live aftermarket platform.",
     timeline: "Typical MVP: 4–8 weeks",
+    built: [
+      { name: "Zoom clone", url: "https://github.com/sarthaksnh5/zoom-clone", what: "Video meetings with recording and screen share, Next.js" },
+      { name: "Quiz Hunt", url: "https://github.com/sarthaksnh5/Django-Quiz-Hunt", what: "QR-powered quiz hunt with PIN login, built for live events" },
+      { name: "Task manager", url: "https://github.com/sarthaksnh5/Task-Management-App", what: "Team task board in React + TypeScript" },
+    ],
   },
   {
     id: "mobile",
@@ -164,6 +178,11 @@ export const services: Service[] = [
     youGet: ["One app, both stores", "Works on weak networks", "Same backend as your web app"],
     proof: "React Native and Flutter apps, including map-heavy field apps.",
     timeline: "Typical first release: 4–8 weeks",
+    built: [
+      { name: "Book Bridge", url: "https://github.com/sarthaksnh5/Book-Bridge", what: "React Native app to swap and lend books" },
+      { name: "Reelearning", url: "https://github.com/sarthaksnh5/Reelearning-Applicaiton", what: "Short-video learning app in React Native" },
+      { name: "Innovengers (MIT hackathon)", url: "https://github.com/sarthaksnh5/MIT-Hackathon-Submission---Innovengers", what: "Hackathon app built in a weekend, React Native" },
+    ],
   },
   {
     id: "backend",
@@ -173,6 +192,12 @@ export const services: Service[] = [
     youGet: ["Clean, documented APIs", "Retries and monitoring built in", "Integrations that don't drop data"],
     proof: "Wrote KafkaHook and five open-source Django packages; integrated industrial printers over TCP/IP.",
     timeline: "Typical integration: 1–3 weeks",
+    built: [
+      { name: "KafkaHook", url: "https://github.com/sarthaksnh5/kafkahook", what: "Self-hosted webhook delivery on Kafka, written in Go" },
+      { name: "django-machine-auth", url: "https://github.com/sarthaksnh5/django_machine_auth", what: "Scoped API keys for Django REST Framework" },
+      { name: "django-woohoo", url: "https://github.com/sarthaksnh5/django-woohoo", what: "Payout integration with token refresh and signed requests" },
+      { name: "whatsapp_python", url: "https://github.com/sarthaksnh5/whatsapp_python", what: "WhatsApp Cloud API client on PyPI" },
+    ],
   },
   {
     id: "maps",
@@ -182,6 +207,11 @@ export const services: Service[] = [
     youGet: ["Live maps and dashboards", "Alerts before things break", "Reports your team will read"],
     proof: "Architected a ~55,000-camera live streaming platform and a GPS incident platform with SLA routing.",
     timeline: "Typical first dashboard: 2–4 weeks",
+    built: [
+      { name: "YOLO vehicle tracker", url: "https://github.com/sarthaksnh5/Vehicle-Tracker-YOLO", what: "Real-time tracking with logs you can analyse" },
+      { name: "Encoded image to map", url: "https://github.com/sarthaksnh5/Encoded-Image-to-Map", what: "Turns encoded image data into a map view" },
+      { name: "Color map", url: "https://github.com/sarthaksnh5/Color-Map", what: "Image colour mapping with OpenCV" },
+    ],
   },
   {
     id: "scale",
@@ -191,6 +221,11 @@ export const services: Service[] = [
     youGet: ["A written diagnosis first", "Measured speed-ups", "Docker, CI/CD and monitoring"],
     proof: "Cut latency 420 ms → 120 ms, held 99.95% uptime, raised throughput ~35%.",
     timeline: "Typical audit + fixes: 1–3 weeks",
+    built: [
+      { name: "django-blackbox", url: "https://github.com/sarthaksnh5/django_blackbox", what: "Every 5xx captured with an incident ID you can trace" },
+      { name: "django-permission-engine", url: "https://github.com/sarthaksnh5/django_permission_engine", what: "One registry for every permission, no drift" },
+      { name: "Docker anomaly detection", url: "https://github.com/sarthaksnh5/Docker-Anamoly-Detection", what: "Spots unusual container behaviour" },
+    ],
   },
 ];
 
@@ -198,6 +233,12 @@ export const notOnList = {
   name: "Not on the list?",
   hook: "If it runs on a computer, I can probably build it.",
   what: "Browser extensions, desktop tools, scrapers, IoT dashboards, internal scripts that save your team an afternoon a week. Tell me the idea.",
+  built: [
+    { name: "WallE helper robot", url: "https://github.com/sarthaksnh5/WallE---Helper-Robot", what: "ESP32 robot driven from a web page" },
+    { name: "Blind stick + app", url: "https://github.com/sarthaksnh5/Blind-Stick-with-an-app", what: "Speech-guided stick linked to Google Maps" },
+    { name: "Unity image server", url: "https://github.com/sarthaksnh5/Unity-Image-Server", what: "Unity scene that pulls textures from a Flask API" },
+    { name: "Subway Surfers with your body", url: "https://github.com/sarthaksnh5/Subway-with-MediaPipe", what: "Play the game by moving, MediaPipe pose" },
+  ],
 };
 
 export const process = [
@@ -279,3 +320,15 @@ export const buildKinds = [
   "Not sure yet",
 ];
 export const timelines = ["ASAP", "1–3 months", "Just exploring"];
+
+// Hire me: everything public, by year. Shows range and that I never stopped building.
+export const archive: { year: number; items: Repo[] }[] = [
+  { year: 2026, items: [{ name: "django-permission-engine", url: "https://github.com/sarthaksnh5/django_permission_engine", what: "Declarative permissions for Django" }, { name: "django-machine-auth", url: "https://github.com/sarthaksnh5/django_machine_auth", what: "Scoped API keys" }, { name: "django-blackbox", url: "https://github.com/sarthaksnh5/django_blackbox", what: "Error capture with incident IDs" }, { name: "KafkaHook", url: "https://github.com/sarthaksnh5/kafkahook", what: "Webhook engine in Go" }] },
+  { year: 2025, items: [{ name: "Spur AI chat agent", url: "https://github.com/sarthaksnh5/Scalable-Chat-Widget", what: "LLM support chat" }, { name: "Quiz Hunt", url: "https://github.com/sarthaksnh5/Django-Quiz-Hunt", what: "QR quiz events" }, { name: "YOLO vehicle tracker", url: "https://github.com/sarthaksnh5/Vehicle-Tracker-YOLO", what: "Computer vision" }, { name: "django-woohoo", url: "https://github.com/sarthaksnh5/django-woohoo", what: "Payout integration" }, { name: "Price prediction", url: "https://github.com/sarthaksnh5/Price-Prediciton-Framework", what: "Data science" }, { name: "Innovengers", url: "https://github.com/sarthaksnh5/MIT-Hackathon-Submission---Innovengers", what: "MIT hackathon app" }, { name: "whatsapp_python", url: "https://github.com/sarthaksnh5/whatsapp_python", what: "WhatsApp API client" }] },
+  { year: 2024, items: [{ name: "Unity image server", url: "https://github.com/sarthaksnh5/Unity-Image-Server", what: "Unity + Flask" }, { name: "Mudra detection", url: "https://github.com/sarthaksnh5/Mudras-Detection-Web-Application", what: "ML gesture model" }, { name: "Reelearning", url: "https://github.com/sarthaksnh5/Reelearning-Applicaiton", what: "React Native" }, { name: "Zoom clone", url: "https://github.com/sarthaksnh5/zoom-clone", what: "Next.js video" }, { name: "Task manager", url: "https://github.com/sarthaksnh5/Task-Management-App", what: "React + TS" }] },
+  { year: 2023, items: [{ name: "Book Bridge", url: "https://github.com/sarthaksnh5/Book-Bridge", what: "React Native" }, { name: "WallE helper robot", url: "https://github.com/sarthaksnh5/WallE---Helper-Robot", what: "ESP32 robotics" }, { name: "Subway with MediaPipe", url: "https://github.com/sarthaksnh5/Subway-with-MediaPipe", what: "Pose-controlled game" }, { name: "IoT medical server", url: "https://github.com/sarthaksnh5/IOT-Medical-Server", what: "Node IoT backend" }] },
+  { year: 2022, items: [{ name: "Docker anomaly detection", url: "https://github.com/sarthaksnh5/Docker-Anamoly-Detection", what: "Ops + ML" }, { name: "Drone keyboard control", url: "https://github.com/sarthaksnh5/Drone-Keyboard-Control", what: "Drone from a keyboard" }, { name: "Virtual steering", url: "https://github.com/sarthaksnh5/Virtual-Steering-in-Opencv", what: "Steer games with your hands" }] },
+  { year: 2021, items: [{ name: "Blender follows your hand", url: "https://github.com/sarthaksnh5/Blender-Follow-Hand-Movement", what: "Hand tracking drives 3D" }, { name: "Servo follows your hand", url: "https://github.com/sarthaksnh5/Hand-Followed-By-Servo-Motor", what: "Vision + hardware" }] },
+  { year: 2019, items: [{ name: "Mouse by hand gesture", url: "https://github.com/sarthaksnh5/Controlling-Mouse-with-Hand-Gesture", what: "OpenCV" }, { name: "QR detection and tracking", url: "https://github.com/sarthaksnh5/QR-Code-detection-and-Tracking", what: "OpenCV" }, { name: "RFID logs with Wemos", url: "https://github.com/sarthaksnh5/RFID-with-wemos", what: "IoT" }] },
+  { year: 2017, items: [{ name: "Blind stick + app", url: "https://github.com/sarthaksnh5/Blind-Stick-with-an-app", what: "Speech + maps" }, { name: "Bluetooth traffic light", url: "https://github.com/sarthaksnh5/Traffic-Light-controlled-by-Bluetooth-Curie", what: "Arduino 101" }] },
+];

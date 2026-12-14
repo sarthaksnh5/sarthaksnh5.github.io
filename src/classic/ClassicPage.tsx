@@ -1,5 +1,5 @@
 import {
-  caseStudies, education, jobs, notOnList, openSource, process, profile, proof, services, skills, story,
+  archive, caseStudies, education, jobs, notOnList, openSource, process, profile, proof, services, skills, story,
 } from "../content";
 import { Route, routePath } from "../routes";
 import { ContactForm, DirectContact } from "../ui/ContactForm";
@@ -97,6 +97,17 @@ export function ResumeBody() {
         </ul>
       </section>
       <section className="section">
+        <h2>Project archive · building since 2017</h2>
+        <ol className="archive archive--classic">
+          {archive.map((y) => (
+            <li key={y.year}>
+              <span className="archive__year">{y.year}</span>
+              <ul>{y.items.map((r) => <li key={r.url}><a href={r.url} target="_blank" rel="noreferrer">{r.name}</a> <span className="muted small">{r.what}</span></li>)}</ul>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <section className="section">
         <h2>Toolkit</h2>
         <div className="skills">
           {skills.map((s) => (
@@ -150,6 +161,7 @@ function Services({ nav }: { nav: Nav }) {
               <p>{s.what}</p>
               <ul className="ticks">{s.youGet.map((g) => <li key={g}>{g}</li>)}</ul>
               <p className="muted small">{s.proof}</p>
+              <p className="small"><strong>Already built:</strong> {s.built.map((r, i) => <span key={r.url}>{i ? " · " : ""}<a href={r.url} target="_blank" rel="noreferrer">{r.name}</a></span>)}</p>
               <p className="muted small">{s.timeline}</p>
             </li>
           ))}
@@ -157,6 +169,7 @@ function Services({ nav }: { nav: Nav }) {
             <h3>{notOnList.name}</h3>
             <p className="card__hook">{notOnList.hook}</p>
             <p>{notOnList.what}</p>
+            <p className="small"><strong>Already built:</strong> {notOnList.built.map((r, i) => <span key={r.url}>{i ? " · " : ""}<a href={r.url} target="_blank" rel="noreferrer">{r.name}</a></span>)}</p>
             <a className="btn btn--ghost btn--small" href="#contact">Tell me the idea</a>
           </li>
         </ul>

@@ -13,7 +13,16 @@ export const flight = {
   face: null as Vector3 | null, // turn toward this once the plane has arrived
   keys: new Set<string>(),
   snapCamera: true,
+  alt: 3.2,      // height above the paper, changed with E / Q
+  launch: 0,     // seconds left of the "message sent" take-off
+  crash: 0,      // seconds left of the crash animation
 };
+
+export function launchPlane() {
+  flight.target = null;
+  flight.face = null;
+  flight.launch = 4.5;
+}
 
 export type Tour = { name: "resume" | "services"; index: number } | null;
 
@@ -25,6 +34,8 @@ export const world = createStore({
   loaded: false,
   moving: false,
   quality: "high" as "high" | "low",
+  crashes: 0,
+  edge: false, // the plane just reached the edge of the flyable area
   preset: undefined as string | undefined, // service picked before reaching the contact form
 });
 
@@ -34,6 +45,9 @@ export function useWorld<T>(pick: (s: ReturnType<typeof world.get>) => T): T {
 
 export function teleport(at: Vec, heading: number) {
   flight.pos.set(at[0], 3, at[2]);
+  flight.alt = 3.2;
+  flight.crash = 0;
+  flight.launch = 0;
   flight.heading = heading;
   flight.speed = 0;
   flight.target = null;

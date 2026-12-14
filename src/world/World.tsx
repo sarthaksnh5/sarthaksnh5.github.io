@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { Flight } from "./Flight";
 import { Ground, useFollowShadow } from "./Ground";
 import { Places } from "./Places";
+import { Landscape } from "./Landscape";
 import { flight, world } from "./state";
 
 function Sun() {
@@ -37,12 +38,12 @@ export default function World({ reduced }: { reduced: boolean }) {
       shadows
       dpr={[1, 1.75]}
       gl={{ antialias: true, powerPreference: "high-performance" }}
-      camera={{ fov: 50, near: 0.3, far: 900, position: [0, 9, 20] }}
+      camera={{ fov: 50, near: 0.3, far: 3200, position: [0, 9, 20] }}
       onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.0; }}
       aria-label="3D world: a paper napkin with places to fly to"
     >
-      <color attach="background" args={["#cfd8e6"]} />
-      <fog attach="fog" args={["#cfd8e6", 70, 210]} />
+      <color attach="background" args={["#e2e3e2"]} />
+      <fog attach="fog" args={["#e2e3e2", 140, 1100]} />
       <PerformanceMonitor onDecline={() => { setHigh(false); world.set({ quality: "low" }); }} />
       <AdaptiveDpr pixelated={false} />
       <hemisphereLight args={["#e8eeff", "#6b4a33", 0.6]} />
@@ -55,6 +56,7 @@ export default function World({ reduced }: { reduced: boolean }) {
       <Suspense fallback={null}>
         <Ground onPick={(p) => { flight.target = p; flight.face = null; flight.keys.clear(); world.set({ dismissed: null, tour: null }); }} />
         <Places />
+        <Landscape />
         <Flight reduced={reduced} />
         <Loaded />
       </Suspense>

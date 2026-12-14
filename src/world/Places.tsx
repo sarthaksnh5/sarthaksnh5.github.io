@@ -1,4 +1,5 @@
-import { Text, useGLTF } from "@react-three/drei";
+import { Billboard, Text, useGLTF } from "@react-three/drei";
+import { services } from "../content";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -73,15 +74,33 @@ function setBuilt(p: Prepared, t: number) {
   p.lines.visible = t < 0.999;
 }
 
+// names that float above places, so you can tell what is what from a distance
+const LABELS: Record<string, { text: string; y: number }> = {
+  ...Object.fromEntries(services.map((s) => [s.id, { text: s.name, y: 7.5 }])),
+  core: { text: "AI Core · all services", y: 14 },
+  niti: { text: "NITI Aayog", y: 12 },
+  dassault: { text: "Dassault Systèmes", y: 21 },
+  gladminds: { text: "Gladminds", y: 11 },
+  library: { text: "Open source", y: 12 },
+  hangar: { text: "Selected work", y: 11 },
+  launch: { text: "Launch pad · say hello", y: 6 },
+};
+
 function Place({ model }: { model: Model }) {
   const { scene } = useGLTF(model.url, DRACO);
   const prepared = useMemo(() => prepare(scene as THREE.Group), [scene]);
   const progress = useRef(model.alwaysBuilt ? 1 : 0);
   const group = useRef<THREE.Group>(null);
+  const labelRef = useRef<THREE.Group>(null);
   const y = useMemo(() => groundHeight(model.pos[0], model.pos[2]) - 0.05, [model]);
   useMemo(() => setBuilt(prepared, progress.current), [prepared]);
   useFrame((state, dt) => {
     const s = world.get();
+    if (labelRef.current) {
+      // names help from a distance; up close the panel says it, so the label steps aside
+      const d = Math.hypot(flight.pos.x - model.pos[0], flight.pos.z - model.pos[2]);
+      labelRef.current.visible = d > 20 && d < 120;
+    }
     const isBuilt = model.alwaysBuilt || s.built.includes(model.id);
     if (!isBuilt) {
       const d = Math.hypot(flight.pos.x - model.pos[0], flight.pos.z - model.pos[2]);
@@ -101,9 +120,15 @@ function Place({ model }: { model: Model }) {
       group.current.position.y = y + Math.sin(state.clock.elapsedTime * 0.8) * 0.0;
     }
   });
+  const label = LABELS[model.id];
   return (
     <group ref={group} position={[model.pos[0], y, model.pos[2]]} rotation-y={model.rotY ?? 0} scale={model.scale ?? 1}>
       <primitive object={prepared.root} />
+      {label && (
+        <Billboard ref={labelRef} position={[0, label.y, 0]}>
+          <Text font={HAND_FONT} fontSize={1.25} color="#1d1d24" outlineWidth={0.06} outlineColor="#f4f1ea" anchorX="center" anchorY="bottom">{label.text}</Text>
+        </Billboard>
+      )}
     </group>
   );
 }
