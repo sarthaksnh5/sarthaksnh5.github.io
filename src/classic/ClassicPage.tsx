@@ -124,6 +124,7 @@ function Resume() {
   return (
     <>
       <section className="hero hero--small">
+        <img className="me__classic" src="/me.jpg" alt={profile.name} width={112} height={112} />
         <p className="eyebrow">Resume</p>
         <h1>{profile.name}</h1>
         <p className="lead">{profile.role}. {profile.availability}. {profile.location}.</p>

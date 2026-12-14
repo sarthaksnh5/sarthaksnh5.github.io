@@ -7,6 +7,11 @@ import { bestTime, GATES, startRace, stopRace } from "../world/Race";
 import { ContactForm, DirectContact } from "./ContactForm";
 
 const serviceById = Object.fromEntries(services.map((s) => [`ws-${s.id}`, s]));
+// Official logos from each organisation's public website; shown only here in the panel, never on the buildings.
+const LOGOS: Record<string, { src: string; h: number }> = {
+  niti: { src: "/logos/niti.png", h: 52 },
+  dassault: { src: "/logos/dassault.png", h: 40 },
+};
 const jobById = Object.fromEntries(jobs.map((j) => [j.id, j]));
 const kindFor: Record<string, string> = { ai: "AI agent / automation", web: "Web app", mobile: "Mobile app", backend: "Backend / integration", maps: "Backend / integration", scale: "Fix or scale something" };
 
@@ -161,6 +166,10 @@ function PanelBody({ id, onNav }: { id: string; onNav: (r: Route) => void }) {
   if (id === "story")
     return (
       <>
+        <figure className="me">
+          <img src="/me.jpg" alt={`${profile.name}, giving a talk`} width={88} height={88} />
+          <figcaption><strong>{profile.name}</strong><span>{profile.role}</span></figcaption>
+        </figure>
         {story.paragraphs.map((p) => <p key={p}>{p}</p>)}
         <div className="row">
           <a className="btn btn--primary btn--small" data-primary href={profile.resumePdf} download>Download resume (PDF)<kbd className="kbd" aria-hidden>↵</kbd></a>
@@ -172,6 +181,7 @@ function PanelBody({ id, onNav }: { id: string; onNav: (r: Route) => void }) {
     const j = jobById[id];
     return (
       <>
+        {LOGOS[id] && <img className="panel__logo" src={LOGOS[id].src} alt={`${j.company} logo`} height={LOGOS[id].h} />}
         <p className="panel__hook">{j.role}</p>
         <p className="muted small">{j.period} · {j.place}</p>
         <ul className="ticks">{j.points.map((p) => <li key={p}>{p}</li>)}</ul>
